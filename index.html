@@ -259,48 +259,112 @@
             <div class="form-group">
                 <label for="reason">소명 사유 선택</label>
                 <select id="reason">
-                    <option value="error">알고
-        .clock-box {
-            background-color: #1a202c;
-            color: #edf2f7;
-            padding: 20px;
-            border-radius: 10px;
-            text-align: center;
-            margin-bottom: 25px;
-        }
-        .live-clock {
-            font-size: 32px;
-            font-weight: 700;
-            font-family: monospace;
-            color: #63b3ed;
-            margin-bottom: 10px;
-        }
-        .status-badge {
-            display: inline-block;
-            padding: 6px 16px;
-            border-radius: 20px;
-            font-size: 14px;
-            font-weight: 600;
-            background-color: #4a5568;
-        }
-        .status-normal { background-color: #4a5568; color: white; }
-        .status-lunch { background-color: #2f855a; color: white; }
-        .status-dinner { background-color: #c05621; color: white; }
+                    <option value="error">알고리즘 산정 오차 의심</option>
+                    <option value="drop">설명 없는 급격한 수수료 변동</option>
+                    <option value="premium">기상 및 피크타임 할증 미반영</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="details">상세 소명 내용</label>
+                <textarea id="details" placeholder="해당 배달건에 대해 정산 기준이 불공정하다고 판단하신 근거를 입력해 주세요."></textarea>
+            </div>
+            <button onclick="submitObjection()" style="background-color: #4a5568;">소명 자료 접수하기</button>
+        </div>
+        <div class="feedback-success" id="success-message">
+            소명이 정상적으로 접수되었습니다.<br>
+            검증 요청 시점의 실시간 시간대 및 기상 데이터 가중치를 기반으로 오차를 분석합니다.<br>
+            결과는 24시간 이내에 전송됩니다.
+        </div>
+    </div>
+</div>
 
-        .timetable {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 25px;
-            font-size: 14px;
+<script>
+    function updateClock() {
+        var now = new Date();
+        var hours = String(now.getHours()).padStart(2, '0');
+        var minutes = String(now.getMinutes()).padStart(2, '0');
+        var seconds = String(now.getSeconds()).padStart(2, '0');
+        
+        document.getElementById('clock').innerText = hours + ':' + minutes + ':' + seconds;
+        
+        var currentHour = now.getHours();
+        var badge = document.getElementById('time-status');
+        
+        if (currentHour >= 11 && currentHour < 13) {
+            badge.innerText = "⚡ 점심 피크타임 할증 적용 중! (+1,000원)";
+            badge.className = "status-badge status-lunch";
+        } else if (currentHour >= 17 && currentHour < 20) {
+            badge.innerText = "⚡ 저녁 피크타임 할증 적용 중! (+1,500원)";
+            badge.className = "status-badge status-dinner";
+        } else {
+            badge.innerText = "일반 시간대 운영 중 (기본 수수료)";
+            badge.className = "status-badge status-normal";
         }
-        .timetable th, .timetable td {
-            border: 1px solid #e2e8f0;
-            padding: 10px;
-            text-align: center;
-        }
-        .timetable th { background-color: #f7fafc; color: #4a5568; }
+    }
 
-        .form-group {
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    function calculateFees() {
+        var distance = parseFloat(document.getElementById('distance').value);
+        var weather = document.getElementById('weather').value;
+        
+        var now = new Date();
+        var currentHour = now.getHours();
+        
+        var peakPremium = 0;
+        var peakTypeMessage = "0원 (일반 시간대)";
+
+        if (currentHour >= 11 && currentHour < 13) {
+            peakPremium = 1000;
+            peakTypeMessage = "1,000원 (점심 피크타임 자동 반영)";
+        } else if (currentHour >= 17 && currentHour < 20) {
+            peakPremium = 1500;
+            peakTypeMessage = "1,500원 (저녁 피크타임 자동 반영)";
+        }
+
+        var baseFee = 3000; 
+        var distancePremium = 0;
+        if (distance > 1.5) {
+            distancePremium = Math.ceil((distance - 1.5) / 0.5) * 500;
+        }
+        
+        var weatherPremium = 0;
+        if (weather === 'rain') {
+            weatherPremium = 1500;
+        } else if (weather === 'extreme') {
+            weatherPremium = 1000;
+        }
+
+        var totalFairFee = baseFee + distancePremium + weatherPremium + peakPremium;
+
+        var hiddenSupplyFactor = parseFloat((Math.random() * (1.1 - 0.7) + 0.7).toFixed(2));
+        var totalPlatformFee = Math.round(totalFairFee * hiddenSupplyFactor);
+        totalPlatformFee = Math.floor(totalPlatformFee / 100) * 100;
+
+        document.getElementById('fair-fee').innerText = totalFairFee.toLocaleString() + '원';
+        document.getElementById('platform-fee').innerText = totalPlatformFee.toLocaleString() + '원';
+
+        document.getElementById('breakdown-base').innerText = baseFee.toLocaleString() + '원';
+        document.getElementById('breakdown-distance').innerText = distancePremium.toLocaleString() + '원';
+        document.getElementById('breakdown-weather').innerText = weatherPremium.toLocaleString() + '원';
+        document.getElementById('breakdown-peak').innerText = peakTypeMessage;
+        document.getElementById('breakdown-factor').innerText = hiddenSupplyFactor + ' (실시간 라이더 공급 밀집도 반영)';
+
+        document.getElementById('results').style.display = 'block';
+        document.getElementById('objection-form').style.display = 'block';
+        document.getElementById('success-message').style.display = 'none';
+        document.getElementById('details').value = '';
+    }
+
+    function submitObjection() {
+        document.getElementById('objection-form').style.display = 'none';
+        document.getElementById('success-message').style.display = 'block';
+    }
+</script>
+
+</body>
+</html>
             margin-bottom: 20px;
         }
         label {
